@@ -38,6 +38,7 @@ const INTERNAL_ROUTES = new Set([
   '/contact',
   '/dental-labs',
   '/healthcare',
+  '/governance',
   '/institutional-mirror',
   '/manthan',
   '/manifesto',

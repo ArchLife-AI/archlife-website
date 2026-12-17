@@ -34,6 +34,7 @@ const PUBLIC_CANONICAL_PATHS = [
   '/contact',
   '/dental-labs',
   '/healthcare',
+  '/governance',
   '/institutional-mirror',
   '/manthan',
   '/medevolv',

@@ -54,6 +54,7 @@
     { "source": "/contact", "destination": "/index.html" },
     { "source": "/dental-labs", "destination": "/index.html" },
     { "source": "/healthcare", "destination": "/index.html" },
+    { "source": "/governance", "destination": "/index.html" },
     { "source": "/institutional-mirror", "destination": "/index.html" },
     { "source": "/manthan", "destination": "/index.html" },
     { "source": "/medevolv", "destination": "/index.html" },
