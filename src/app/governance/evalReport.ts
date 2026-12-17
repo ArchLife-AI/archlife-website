@@ -31,6 +31,14 @@ export type EvalReportState =
   | { kind: 'invalid' }
   | { kind: 'unavailable' };
 
+export const EVAL_REPOSITORIES = [
+  { owner: 'ArchLife-AI', name: 'medevolv-mentor', label: 'Medevolv Mentor' },
+  { owner: 'ArchLife-AI', name: 'hospital-simulator', label: 'Hospital Simulator' },
+  { owner: 'dr-ishaanwadhwa', name: 'ps11-copilot', label: 'PS11 Copilot' },
+] as const;
+
+export type EvalRepository = (typeof EVAL_REPOSITORIES)[number];
+
 type ReportResponse = Pick<Response, 'ok' | 'status' | 'json'>;
 type ReportFetcher = (
   input: string,
@@ -38,6 +46,8 @@ type ReportFetcher = (
 ) => Promise<ReportResponse>;
 
 const REPORT_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+const REPORT_FETCH_TIMEOUT_MS = 10_000;
+const MAX_TEST_COUNT = 1_000_000;
 const REPORT_STATUSES = new Set(['pass', 'fail', 'partial', 'not_run']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -48,8 +58,17 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
-function isNonNegativeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+function isReportStatus(value: unknown): value is EvalSuite['status'] {
+  return typeof value === 'string' && REPORT_STATUSES.has(value);
+}
+
+function isTestCount(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= MAX_TEST_COUNT
+  );
 }
 
 function isUtcTimestamp(value: unknown): value is string {
@@ -69,14 +88,14 @@ function isUtcTimestamp(value: unknown): value is string {
 
 function isSuite(value: unknown): value is EvalSuite {
   if (!isRecord(value)) return false;
-  if (!isNonEmptyString(value.name) || !REPORT_STATUSES.has(String(value.status))) {
+  if (!isNonEmptyString(value.name) || !isReportStatus(value.status)) {
     return false;
   }
   if (
-    !isNonNegativeInteger(value.passed) ||
-    !isNonNegativeInteger(value.failed) ||
-    !isNonNegativeInteger(value.skipped) ||
-    !isNonNegativeInteger(value.deselected)
+    !isTestCount(value.passed) ||
+    !isTestCount(value.failed) ||
+    !isTestCount(value.skipped) ||
+    !isTestCount(value.deselected)
   ) {
     return false;
   }
@@ -106,7 +125,7 @@ export function parseEvalReport(
     !isNonEmptyString(value.runner.language_version) ||
     !Array.isArray(value.suites) ||
     !value.suites.every(isSuite) ||
-    !REPORT_STATUSES.has(String(value.overall_status)) ||
+    !isReportStatus(value.overall_status) ||
     !(typeof value.abstention === 'string' || value.abstention === null)
   ) {
     return { kind: 'invalid' };
@@ -121,26 +140,48 @@ export function parseEvalReport(
 }
 
 export async function loadEvalReport(
-  repo: string,
+  repository: EvalRepository,
   fetcher: ReportFetcher = fetch,
   now = Date.now(),
   signal?: AbortSignal,
 ): Promise<EvalReportState> {
-  const url = `https://raw.githubusercontent.com/ArchLife-AI/${repo}/eval-reports/eval_report.json`;
-  let response: ReportResponse;
-
-  try {
-    response = await fetcher(url, { signal, headers: { Accept: 'application/json' } });
-  } catch {
-    return { kind: 'unavailable' };
+  const repo = `${repository.owner}/${repository.name}`;
+  const url = `https://raw.githubusercontent.com/${repo}/eval-reports/eval_report.json`;
+  const requestController = new AbortController();
+  const forwardAbort = () => requestController.abort();
+  const timeout = setTimeout(
+    () => requestController.abort(),
+    REPORT_FETCH_TIMEOUT_MS,
+  );
+  if (signal?.aborted) {
+    requestController.abort();
+  } else {
+    signal?.addEventListener('abort', forwardAbort, { once: true });
   }
 
-  if (response.status === 404) return { kind: 'missing' };
-  if (!response.ok) return { kind: 'unavailable' };
-
   try {
-    return parseEvalReport(await response.json(), `ArchLife-AI/${repo}`, now);
-  } catch {
-    return { kind: 'invalid' };
+    let response: ReportResponse;
+    try {
+      response = await fetcher(url, {
+        signal: requestController.signal,
+        headers: { Accept: 'application/json' },
+      });
+    } catch {
+      return { kind: 'unavailable' };
+    }
+
+    if (response.status === 404) return { kind: 'missing' };
+    if (!response.ok) return { kind: 'unavailable' };
+
+    try {
+      return parseEvalReport(await response.json(), repo, now);
+    } catch {
+      return requestController.signal.aborted
+        ? { kind: 'unavailable' }
+        : { kind: 'invalid' };
+    }
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort', forwardAbort);
   }
 }

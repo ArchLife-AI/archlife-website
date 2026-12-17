@@ -12,8 +12,9 @@ marketing and publications site, not a product application. Copy changes follow
 
 The scorecard at `/governance` fetches published evaluation reports directly
 from the repositories' `eval-reports` branches. It labels missing, invalid, and
-older-than-14-day reports explicitly; displayed counts are test-runner counts
-for their cited commits, not accuracy or clinical-safety benchmarks.
+older-than-14-day and unavailable reports explicitly; displayed counts are
+test-runner counts for their cited commits, not accuracy or clinical-safety
+benchmarks. `generated_at` must use a UTC ISO 8601 timestamp ending in `Z`.
 
 ## Local development and tests
 
@@ -23,7 +24,7 @@ Requires Node.js and npm; dependencies are pinned by `package-lock.json`.
 npm ci         # clean install from the lockfile
 npm run dev    # React Router dev server
 npm run build  # static client build in build/client
-npm test       # Vitest smoke suite
+npm test       # Vitest unit and smoke suites
 ```
 
 ## Deployment

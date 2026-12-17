@@ -1,12 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PageShell } from '@/components/PageShell/PageShell';
-import { loadEvalReport } from './evalReport';
-
-const REPOSITORIES = [
-  { name: 'medevolv-mentor', label: 'Medevolv Mentor' },
-  { name: 'hospital-simulator', label: 'Hospital Simulator' },
-  { name: 'ps11-copilot', label: 'PS11 Copilot' },
-];
+import { EVAL_REPOSITORIES, loadEvalReport } from './evalReport';
 
 const STATUS_COLORS = {
   pass: '#8bbf9f',
@@ -141,8 +135,8 @@ export default function GovernancePage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    for (const repository of REPOSITORIES) {
-      loadEvalReport(repository.name, fetch, Date.now(), controller.signal).then((state) => {
+    for (const repository of EVAL_REPOSITORIES) {
+      loadEvalReport(repository, fetch, Date.now(), controller.signal).then((state) => {
         if (!controller.signal.aborted) {
           setReports((current) => ({ ...current, [repository.name]: state }));
         }
@@ -163,7 +157,7 @@ export default function GovernancePage() {
           </p>
         </header>
         <div style={styles.cards}>
-          {REPOSITORIES.map((repository) => (
+          {EVAL_REPOSITORIES.map((repository) => (
             <ReportCard
               key={repository.name}
               repository={repository}

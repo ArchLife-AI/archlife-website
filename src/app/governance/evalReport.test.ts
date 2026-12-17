@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { loadEvalReport } from './evalReport';
+import { describe, expect, it, vi } from 'vitest';
+import { EVAL_REPOSITORIES, loadEvalReport } from './evalReport';
 
 const NOW = Date.parse('2026-12-17T00:00:00Z');
-const REPO = 'ArchLife-AI/medevolv-mentor';
+const REPOSITORY = EVAL_REPOSITORIES[0];
+const REPO = `${REPOSITORY.owner}/${REPOSITORY.name}`;
 
 function report(overrides: Record<string, unknown> = {}) {
   return {
@@ -45,15 +46,28 @@ function response(
 }
 
 describe('loadEvalReport', () => {
-  it('accepts a current report and preserves runner-provided counts', async () => {
-    const fetcher = async (url: string) => {
-      expect(url).toBe(
-        'https://raw.githubusercontent.com/ArchLife-AI/medevolv-mentor/eval-reports/eval_report.json',
-      );
-      return response(200, report());
-    };
+  it.each(EVAL_REPOSITORIES)(
+    'fetches and validates the canonical $owner/$name repository',
+    async (repository) => {
+      const expectedRepo = `${repository.owner}/${repository.name}`;
+      const fetcher = async (url: string) => {
+        expect(url).toBe(
+          `https://raw.githubusercontent.com/${expectedRepo}/eval-reports/eval_report.json`,
+        );
+        return response(200, report({ repo: expectedRepo }));
+      };
 
-    const result = await loadEvalReport('medevolv-mentor', fetcher, NOW);
+      const result = await loadEvalReport(repository, fetcher, NOW);
+      expect(result.kind).toBe('ok');
+      if (result.kind === 'ok') {
+        expect(result.report.repo).toBe(expectedRepo);
+      }
+    },
+  );
+
+  it('preserves runner-provided counts and abstention text', async () => {
+    const fetcher = async () => response(200, report());
+    const result = await loadEvalReport(REPOSITORY, fetcher, NOW);
     expect(result.kind).toBe('ok');
     if (result.kind === 'ok') {
       expect(result.report.suites[0].passed).toBe(17);
@@ -63,7 +77,7 @@ describe('loadEvalReport', () => {
 
   it('marks a missing published report', async () => {
     const result = await loadEvalReport(
-      'medevolv-mentor',
+      REPOSITORY,
       async () => response(404),
       NOW,
     );
@@ -72,7 +86,7 @@ describe('loadEvalReport', () => {
 
   it('rejects JSON that does not match the report contract', async () => {
     const result = await loadEvalReport(
-      'medevolv-mentor',
+      REPOSITORY,
       async () => response(200, report({ schema_version: '2.0' })),
       NOW,
     );
@@ -81,7 +95,7 @@ describe('loadEvalReport', () => {
 
   it('marks a valid report older than fourteen days as stale', async () => {
     const result = await loadEvalReport(
-      'medevolv-mentor',
+      REPOSITORY,
       async () =>
         response(200, report({ generated_at: '2026-12-02T00:00:00Z' })),
       NOW,
@@ -91,7 +105,7 @@ describe('loadEvalReport', () => {
 
   it('accepts a report exactly fourteen days old', async () => {
     const result = await loadEvalReport(
-      'medevolv-mentor',
+      REPOSITORY,
       async () =>
         response(200, report({ generated_at: '2026-12-03T00:00:00Z' })),
       NOW,
@@ -101,7 +115,7 @@ describe('loadEvalReport', () => {
 
   it('rejects skipped suites without an explanatory note', async () => {
     const result = await loadEvalReport(
-      'medevolv-mentor',
+      REPOSITORY,
       async () =>
         response(
           200,
@@ -119,6 +133,89 @@ describe('loadEvalReport', () => {
             ],
           }),
         ),
+      NOW,
+    );
+    expect(result).toEqual({ kind: 'invalid' });
+  });
+
+  it.each([
+    ['suite array status', { suites: [{ ...report().suites[0], status: ['pass'] }] }],
+    ['suite object status', { suites: [{ ...report().suites[0], status: { value: 'pass' } }] }],
+    ['overall array status', { overall_status: ['pass'] }],
+    ['overall object status', { overall_status: { value: 'pass' } }],
+  ])('rejects a non-string %s', async (_label, overrides) => {
+    const result = await loadEvalReport(
+      REPOSITORY,
+      async () => response(200, report(overrides)),
+      NOW,
+    );
+    expect(result).toEqual({ kind: 'invalid' });
+  });
+
+  it('rejects counts outside the safe, plausible integer range', async () => {
+    const result = await loadEvalReport(
+      REPOSITORY,
+      async () =>
+        response(
+          200,
+          report({
+            suites: [{ ...report().suites[0], passed: 1e300 }],
+          }),
+        ),
+      NOW,
+    );
+    expect(result).toEqual({ kind: 'invalid' });
+  });
+
+  it('returns unavailable when the request exceeds the timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetcher = async (_url: string, init?: RequestInit) =>
+        new Promise<Pick<Response, 'ok' | 'status' | 'json'>>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Aborted', 'AbortError')),
+            { once: true },
+          );
+        });
+      const pending = loadEvalReport(REPOSITORY, fetcher, NOW);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(pending).resolves.toEqual({ kind: 'unavailable' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns unavailable when reading the report exceeds the timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetcher = async (_url: string, init?: RequestInit) => ({
+        ok: true,
+        status: 200,
+        json: async () =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              'abort',
+              () => reject(new DOMException('Aborted', 'AbortError')),
+              { once: true },
+            );
+          }),
+      });
+      const pending = loadEvalReport(REPOSITORY, fetcher, NOW);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(pending).resolves.toEqual({ kind: 'unavailable' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('requires the UTC timestamp form ending in Z', async () => {
+    const result = await loadEvalReport(
+      REPOSITORY,
+      async () =>
+        response(200, report({ generated_at: '2026-12-10T12:00:00+00:00' })),
       NOW,
     );
     expect(result).toEqual({ kind: 'invalid' });
