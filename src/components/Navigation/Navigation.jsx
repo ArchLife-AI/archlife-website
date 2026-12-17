@@ -26,6 +26,7 @@ export function Nav() {
     { label: "MANthan", href: "/manthan" },
     { label: "Articles", href: "/articles" },
     { label: "Canon", href: "/canon" },
+    { label: "Governance", href: "/governance" },
     { label: "About", href: "/about" },
     { label: "Contact", href: "/contact" },
   ];
