@@ -23,8 +23,8 @@ direct commits by short hash.
 - Healthcare AI governance publications: the Four Gaps gap analysis v1.0 and the
   Delhi Declaration second edition on `/articles/four-gaps` and
   `/articles/delhi-declaration` (`52278fb`).
-- Public-philosophy notes and Deep Canon essay links on the articles page
-  (`28c3ef3`).
+- Public-philosophy notes on the articles page, with Deep Canon essay links on the
+  canon page (`28c3ef3`).
 - Close reading of the draft National Health Research Policy on
   `/articles/nhrp-draft` (`e8ffe81`).
 - MANthan landing page at `archlife.in/manthan` (`1b5c35d`).
@@ -60,8 +60,9 @@ direct commits by short hash.
 - Sensorium and Mirror CTAs now point at their canonical/live hosts, and the
   footer prints the incorporated CIN instead of "pending" (`7cae109`,
   `f5a292c`).
-- `/manthan` now redirects permanently to `manthan.archlife.in` via
-  `vercel.json` (`62cf314`).
+- `/manthan` serves the in-site MANthan landing page via an SPA rewrite to
+  `/index.html`; the earlier permanent redirect to `manthan.archlife.in` was
+  removed once the landing page shipped (`62cf314`, `1b5c35d`).
 - Essay and manifesto routes added to the SPA rewrites in `vercel.json`
   (`7f1618b`); deep-canon essays and manifesto routes restored after the rebuild
   (`02a23de`).
